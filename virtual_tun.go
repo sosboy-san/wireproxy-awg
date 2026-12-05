@@ -20,6 +20,8 @@ type VirtualTun struct {
 	// DialDirectTCP4 handles an eligible numeric IPv4 destination. A false
 	// handled result leaves the connection on the tunnel.
 	DialDirectTCP4 func(context.Context, netip.Addr, string) (conn net.Conn, handled bool, err error)
+	// PublicIPv4Fallback returns an underlay resolver for an explicitly eligible hostname.
+	PublicIPv4Fallback func(host string) func(context.Context) ([]netip.Addr, error)
 	// PingRecord stores the last time an IP was pinged
 	PingRecord     map[string]uint64
 	PingRecordLock *sync.Mutex

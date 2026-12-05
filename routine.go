@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"io"
 	"math/rand"
 	"net"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/amnezia-vpn/amneziawg-go/v3/device"
 	"github.com/things-go/go-socks5"
+	"github.com/things-go/go-socks5/statute"
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv4"
 	"golang.org/x/net/ipv6"
@@ -210,9 +212,22 @@ func (config *Socks5Config) SpawnRoutine(ctx context.Context, vt *VirtualTun) er
 
 	dialer := newTUNDialer(vt)
 	options := []socks5.Option{
-		// Hostnames are resolved by the shared tunnel dialer (dial.go).
 		socks5.WithDial(dialer.DialContext),
-		socks5.WithResolver(dialer.resolver),
+		socks5.WithResolver(dialer),
+		socks5.WithAssociateMiddleware(func(ctx context.Context, writer io.Writer, request *socks5.Request) error {
+			// The UDP client's source address still uses the tunnel resolver.
+			addr := request.DestAddr
+			if addr.FQDN == "" || len(addr.IP) != 0 {
+				return nil
+			}
+			_, ip, err := dialer.resolver.Resolve(ctx, addr.FQDN)
+			if err != nil {
+				_ = socks5.SendReply(writer, statute.RepHostUnreachable, nil)
+				return err
+			}
+			addr.IP = ip
+			return nil
+		}),
 		socks5.WithAuthMethods(authMethods),
 		// UDP replies are appended onto the slice, so SOCKS gets the
 		// zero-length view of the shared pool
